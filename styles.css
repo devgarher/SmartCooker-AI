@@ -121,6 +121,20 @@ h3 { font-size: 1.03rem; font-weight: 700; }
 .global-banner { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .55rem; background: #e8efff; color: #243eb6; font-size: .88rem; font-weight: 700; }
 .global-banner.critical { background: #fce6eb; color: #9d1930; }
 .global-banner .icon { width: 17px; height: 17px; }
+.update-notice:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem 1rem;
+  flex-wrap: wrap;
+  padding: .55rem 1rem;
+  color: #243eb6;
+  background: #edf3ff;
+  border-top: 1px solid #dce6ff;
+  font-size: .88rem;
+}
+.update-notice p { font-size: .8rem; color: var(--muted); }
+.update-notice p:empty { display: none; }
 .content { max-width: 1390px; margin: 0 auto; padding: clamp(21px, 3vw, 42px) clamp(21px, 3.2vw, 49px) 42px; }
 .content:focus { outline: none; }
 .hero {

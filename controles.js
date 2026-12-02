@@ -143,6 +143,7 @@ function paint(focusSelector) {
       log.scrollTop = log.scrollHeight;
     }
   }
+  syncUpdateNotice();
   if (focusSelector) {
     const focus = document.querySelector(focusSelector);
     if (focus) {
@@ -211,6 +212,7 @@ const actions = {
   },
   pause: () => operate("pause"),
   resume: () => operate("resume"),
+  "update-app": applyAppUpdate,
   "cancel-confirm": node => {
     closeDialog();
     if (model.session?.id !== node.dataset.id) { toast("El ciclo ya cambió.", "error"); return; }
@@ -383,6 +385,97 @@ function refreshTimer() {
     }
   }
 }
+
+const serviceWorkers = location.protocol !== "file:" && window.isSecureContext ? navigator.serviceWorker : null;
+const updateNotice = document.querySelector("#update-notice");
+const updateStatus = document.querySelector("#update-status");
+const updateButton = document.querySelector('[data-action="update-app"]');
+let pageWorker = serviceWorkers?.controller;
+let appRegistration = null;
+let applyingUpdate = false;
+let updateTimeout = null;
+let updateError = false;
+
+function updateIsActive() {
+  const controller = serviceWorkers?.controller;
+  return Boolean(pageWorker && controller && controller !== pageWorker);
+}
+
+function syncUpdateNotice() {
+  if (!serviceWorkers || !updateNotice) return;
+  const activated = updateIsActive();
+  const cycleActive = Boolean(model.session);
+  if (applyingUpdate && activated) {
+    clearTimeout(updateTimeout);
+    if (!cycleActive && !sim.state().session) {
+      applyingUpdate = false;
+      location.reload();
+      return;
+    }
+  }
+
+  const ready = activated || Boolean(serviceWorkers.controller && appRegistration?.waiting);
+  updateNotice.hidden = !(ready || applyingUpdate);
+  updateButton.disabled = cycleActive || applyingUpdate;
+  const detail = cycleActive ? "Termina el ciclo para actualizar." :
+    applyingUpdate ? "Aplicando actualización…" :
+    updateError ? "Intenta actualizar de nuevo." : "";
+  if (updateStatus.textContent !== detail) updateStatus.textContent = detail;
+}
+
+function showUpdateError() {
+  applyingUpdate = false;
+  updateError = true;
+  syncUpdateNotice();
+}
+
+function applyAppUpdate() {
+  if (applyingUpdate || sim.state().session) return;
+  const activated = updateIsActive();
+  const waiting = appRegistration?.waiting;
+  if (!activated && (!serviceWorkers?.controller || !waiting)) return;
+
+  applyingUpdate = true;
+  updateError = false;
+  if (!activated) {
+    try {
+      waiting.postMessage({type: "activate-update"});
+      updateTimeout = setTimeout(showUpdateError, 15000);
+    } catch {
+      showUpdateError();
+      return;
+    }
+  }
+  syncUpdateNotice();
+}
+
+function checkAppUpdate() {
+  if (!appRegistration || document.hidden || !navigator.onLine) return;
+  syncUpdateNotice();
+  if (!appRegistration.waiting && !appRegistration.installing) {
+    appRegistration.update().then(syncUpdateNotice).catch(() => {});
+  }
+}
+
+if (serviceWorkers) {
+  serviceWorkers.addEventListener("controllerchange", () => {
+    if (!pageWorker) pageWorker = serviceWorkers.controller;
+    syncUpdateNotice();
+  });
+  window.addEventListener("load", () => {
+    serviceWorkers.register("./sw.js", {scope: "./", updateViaCache: "none"}).then(registration => {
+      appRegistration = registration;
+      const watchUpdate = () => registration.installing?.addEventListener("statechange", syncUpdateNotice);
+      registration.addEventListener("updatefound", watchUpdate);
+      watchUpdate();
+      syncUpdateNotice();
+      checkAppUpdate();
+    }).catch(() => {});
+  });
+  document.addEventListener("visibilitychange", checkAppUpdate);
+  window.addEventListener("online", checkAppUpdate);
+}
+
 if (model.alert && route === "ciclo") {
   route = "alerta";
   history.replaceState(null,"","#alerta");
@@ -390,7 +483,3 @@ if (model.alert && route === "ciclo") {
 paint();
 setInterval(refreshTimer, 250);
 document.addEventListener("visibilitychange", refreshTimer);
-
-if ("serviceWorker" in navigator && location.protocol !== "file:" && window.isSecureContext) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js", {scope:"./"}).catch(() => {}));
-}
